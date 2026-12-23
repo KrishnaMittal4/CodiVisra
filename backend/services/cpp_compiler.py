@@ -201,16 +201,29 @@ def _compile_local_gpp(source: str, gpp_path: str) -> Dict[str, Any]:
 
 
 async def _compile_wandbox(source: str) -> Dict[str, Any]:
+    import asyncio
     t0 = time.monotonic()
     payload = {
         "compiler": "gcc-head",
         "options": "warning,c++17",
         "code": source,
     }
-    async with httpx.AsyncClient(timeout=WANDBOX_TIMEOUT) as client:
-        res = await client.post(WANDBOX_URL, json=payload)
-        res.raise_for_status()
-        data = res.json()
+    data: Dict[str, Any] = {}
+    last_exc: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            async with httpx.AsyncClient(timeout=WANDBOX_TIMEOUT) as client:
+                res = await client.post(WANDBOX_URL, json=payload)
+                res.raise_for_status()
+                data = res.json()
+                last_exc = None
+                break
+        except Exception as exc:
+            last_exc = exc
+            if attempt == 0:
+                await asyncio.sleep(0.5)
+    if last_exc is not None:
+        raise last_exc
 
     elapsed = round((time.monotonic() - t0) * 1000, 2)
     comp_err = (data.get("compiler_error") or "").strip()

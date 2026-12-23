@@ -476,24 +476,37 @@ async def run_test_cases(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> Dict[str, Any]:
     """
-    Run multiple test cases against a submission.
+    Run multiple test cases against a submission concurrently (up to 3 in parallel).
     Does not stop at the first failure.
     Returns summary and detailed per-test results.
     """
-    results: List[Dict[str, Any]] = []
-    passed_count = 0
+    import asyncio
 
-    for i, tc in enumerate(test_cases):
+    if not test_cases:
+        return {
+            "total": 0,
+            "total_tests": 0,
+            "passed": 0,
+            "passed_tests": 0,
+            "failed": 0,
+            "failed_tests": 0,
+            "pass_percentage": 0.0,
+            "results": [],
+        }
+
+    sem = asyncio.Semaphore(3)
+
+    async def _run_one(i: int, tc: Dict[str, Any]) -> Dict[str, Any]:
         inp = str(tc.get("input", ""))
         expected = str(tc.get("expected_output", tc.get("expected", "")))
         label = tc.get("label", f"Test Case #{i + 1}")
         is_edge = bool(tc.get("is_edge", tc.get("isEdge", False)))
 
-        exec_res = await execute_code(code, language, stdin_data=inp, timeout=timeout)
+        async with sem:
+            exec_res = await execute_code(code, language, stdin_data=inp, timeout=timeout)
 
         if exec_res.status in ("compilation_error", "internal_error"):
-            # If compilation error, all remaining tests fail with the same compilation error
-            results.append({
+            return {
                 "label": label,
                 "input": inp,
                 "expected_output": expected,
@@ -502,20 +515,7 @@ async def run_test_cases(
                 "execution_time_ms": exec_res.execution_time_ms,
                 "is_edge": is_edge,
                 "error": exec_res.stderr,
-            })
-            # Fill remaining with compilation error
-            for remaining in test_cases[i + 1:]:
-                results.append({
-                    "label": remaining.get("label", f"Test Case #{len(results) + 1}"),
-                    "input": str(remaining.get("input", "")),
-                    "expected_output": str(remaining.get("expected_output", remaining.get("expected", ""))),
-                    "actual_output": "",
-                    "status": exec_res.status,
-                    "execution_time_ms": 0.0,
-                    "is_edge": bool(remaining.get("is_edge", remaining.get("isEdge", False))),
-                    "error": exec_res.stderr,
-                })
-            break
+            }
 
         is_match = False
         if exec_res.status == "accepted":
@@ -524,10 +524,7 @@ async def run_test_cases(
         else:
             final_status = exec_res.status
 
-        if is_match:
-            passed_count += 1
-
-        results.append({
+        return {
             "label": label,
             "input": inp,
             "expected_output": expected,
@@ -536,8 +533,31 @@ async def run_test_cases(
             "execution_time_ms": exec_res.execution_time_ms,
             "is_edge": is_edge,
             "error": exec_res.stderr if final_status != "passed" else None,
-        })
+        }
 
+    # Run first test case first to fail fast on compilation_error before fanning out
+    first_res = await _run_one(0, test_cases[0])
+    results: List[Dict[str, Any]] = [first_res]
+
+    if first_res["status"] == "compilation_error" and len(test_cases) > 1:
+        for idx, remaining in enumerate(test_cases[1:], start=1):
+            results.append({
+                "label": remaining.get("label", f"Test Case #{idx + 1}"),
+                "input": str(remaining.get("input", "")),
+                "expected_output": str(remaining.get("expected_output", remaining.get("expected", ""))),
+                "actual_output": "",
+                "status": first_res["status"],
+                "execution_time_ms": 0.0,
+                "is_edge": bool(remaining.get("is_edge", remaining.get("isEdge", False))),
+                "error": first_res["error"],
+            })
+    elif len(test_cases) > 1:
+        rest_results = await asyncio.gather(
+            *[_run_one(i, tc) for i, tc in enumerate(test_cases[1:], start=1)]
+        )
+        results.extend(rest_results)
+
+    passed_count = sum(1 for r in results if r["status"] == "passed")
     total = len(test_cases)
     pass_pct = round((passed_count / total * 100), 1) if total > 0 else 0.0
 
