@@ -244,16 +244,24 @@ export function speakAsync(
       if (voice) u.voice = voice;
 
       let done = false;
+      let started = false;
       const finish = () => {
         if (done) return;
         done = true;
         clearTimeout(safety);
+        clearTimeout(startGuard);
         next();
       };
       // Safety net: some browsers never fire onend.
-      const safety = setTimeout(finish, estimateSpeechMs(chunk, state.rate) + 3000);
+      const safety = setTimeout(finish, estimateSpeechMs(chunk, state.rate) + 2500);
+      // If speechSynthesis never even starts within 1200ms (e.g. blocked audio/headless), fall back quickly.
+      const startGuard = setTimeout(() => {
+        if (!started && !done) {
+          finish();
+        }
+      }, 1200);
 
-      u.onstart = () => { state.speaking = true; };
+      u.onstart = () => { started = true; state.speaking = true; };
       u.onend = finish;
       u.onerror = finish; // next() checks the generation, so cancel => resolve(false)
 

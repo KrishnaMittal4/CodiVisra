@@ -788,7 +788,7 @@ export function VisualCanvas({
             </motion.div>
           )}
 
-          <AnimatePresence>
+          <AnimatePresence initial={false}>
             {step.array.map((n, i) => {
               const isActive = step.active.includes(i) || aiHighlights.includes(i);
               const isSorted = step.sorted?.includes(i);
@@ -818,13 +818,15 @@ export function VisualCanvas({
 
               // Address for Memory View
               const memAddr = 1000 + i * 4;
+              const barHeight = isEmptySlot ? 60 : 54 + Math.min(120, Math.abs(n ?? 0) * 3.2);
 
               return (
                 <motion.div
                   layout
                   key={i}
-                  initial={{ scale: 0.8, opacity: 0 }}
+                  initial={false}
                   animate={{
+                    height: barHeight,
                     scale: isActive || isWriteCell ? 1.05 : 1,
                     opacity: isDimmed ? 0.16 : 1,
                     y: step.type === 'swap' && isActive ? -18 : isWriteCell ? -8 : isActive ? -6 : 0,
@@ -832,15 +834,15 @@ export function VisualCanvas({
                     filter: isDimmed ? 'grayscale(0.85)' : 'grayscale(0)',
                   }}
                   transition={{
+                    height: { type: 'spring', damping: 20, stiffness: 220 },
                     layout: { type: 'spring', damping: 25, stiffness: 220 },
                     y: { type: 'spring', damping: 15, stiffness: 200 },
                     x: { type: 'spring', damping: 16, stiffness: 180 },
-                    opacity: { duration: 0.35 }, filter: { duration: 0.35 }
+                    opacity: { duration: 0.3 }, filter: { duration: 0.3 }
                   }}
                   style={{
                     minWidth: 36,
                     width: `min(54px, ${100 / (step.array.length + 1)}%)`,
-                    height: isEmptySlot ? '60px' : `${54 + Math.min(120, Math.abs(n ?? 0) * 3.2)}px`,
                     background: isWriteCell
                       ? 'linear-gradient(180deg, #166534, #14532d)'
                       : isReadCell
@@ -894,8 +896,7 @@ export function VisualCanvas({
                   {/* Pointer markers */}
                   {pointerLabels.length > 0 && (
                     <motion.span
-                      layoutId={`pointer-${pointerLabels.join('-')}`}
-                      initial={{ y: -8, opacity: 0 }}
+                      initial={{ y: -6, opacity: 0 }}
                       animate={{ y: 0, opacity: 1 }}
                       transition={{ type: 'spring', stiffness: 260, damping: 22 }}
                       style={{

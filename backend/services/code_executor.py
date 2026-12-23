@@ -130,6 +130,72 @@ def _truncate_output(text: str) -> Tuple[str, bool]:
     return text, False
 
 
+def _build_python_harness(code: str) -> str:
+    """
+    If user code defines a function/method (e.g. solve, windowSum, two_sum)
+    without executing it or reading stdin at top level, wrap it with a driver
+    harness that reads stdin, calls the function, and serializes the return
+    value (or mutated array) to stdout.
+    """
+    raw = code.strip()
+    if re.search(r"if\s+__name__\s*==\s*['\"]__main__['\"]", raw) or "sys.stdin" in raw or "input(" in raw:
+        return code
+
+    try:
+        tree = ast.parse(raw)
+    except Exception:
+        return code
+
+    # If the user already wrote top-level executable statements (beyond def/import/assign), don't wrap.
+    has_top_level_calls = any(
+        isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
+        for n in tree.body
+    )
+    if has_top_level_calls:
+        return code
+
+    fn_defs = [n for n in tree.body if isinstance(n, ast.FunctionDef) and not n.name.startswith("_")]
+    if not fn_defs:
+        return code
+
+    fn_name = fn_defs[0].name
+
+    driver = f"""
+
+# --- AlgoMentor Judge Harness ---
+if __name__ == '__main__':
+    import json, sys, re, inspect
+    raw_in = sys.stdin.read().strip() if not sys.stdin.isatty() else ""
+    nums = [int(x) for x in re.findall(r'-?\\d+', raw_in)] if raw_in else []
+    try:
+        fn = {fn_name}
+        sig = inspect.signature(fn)
+        params = list(sig.parameters.keys())
+        if len(params) == 0:
+            ret = fn()
+        elif len(params) == 1:
+            ret = fn(list(nums))
+        else:
+            tgt = nums[-1] if len(nums) > 1 and params[-1] in ('target', 'k', 't') else (nums[0] if nums else 0)
+            arr_arg = nums[:-1] if len(nums) > 1 and params[-1] in ('target', 'k', 't') else nums
+            ret = fn(list(arr_arg), tgt)
+
+        if ret is not None:
+            if isinstance(ret, bool):
+                print(1 if ret else 0)
+            elif isinstance(ret, (list, tuple)):
+                print(json.dumps(list(ret)))
+            else:
+                print(ret)
+        else:
+            print(json.dumps(list(nums)))
+    except Exception as e:
+        sys.stderr.write(f"{{type(e).__name__}}: {{e}}\\n")
+        sys.exit(1)
+"""
+    return code + "\n" + driver
+
+
 def _execute_python_safe(code: str, stdin_data: str, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> ExecutionResult:
     t0 = time.monotonic()
     safe_env = {k: os.environ[k] for k in ("SYSTEMROOT", "PATH", "TEMP", "TMP") if k in os.environ}
@@ -138,8 +204,9 @@ def _execute_python_safe(code: str, stdin_data: str, timeout: float = DEFAULT_TI
 
     with tempfile.TemporaryDirectory() as tmpdir:
         script_file = os.path.join(tmpdir, "solution.py")
+        harness_code = _build_python_harness(code)
         with open(script_file, "w", encoding="utf-8") as f:
-            f.write(code)
+            f.write(harness_code)
 
         try:
             res = subprocess.run(
@@ -386,6 +453,18 @@ def compare_output(actual: str, expected: str) -> bool:
             return True
     except Exception:
         pass
+
+    # Check boolean representations (e.g. True vs 1, False vs 0)
+    if act_flat.lower() in ("1", "true") and exp_flat.lower() in ("1", "true"):
+        return True
+    if act_flat.lower() in ("0", "false") and exp_flat.lower() in ("0", "false"):
+        return True
+
+    # Check integer sequence equivalence (e.g. [2, 7, 6, 8, 10] vs "2, 7, 6, 8, 10")
+    act_nums = re.findall(r'-?\d+', act_flat)
+    exp_nums = re.findall(r'-?\d+', exp_flat)
+    if act_nums and exp_nums and act_nums == exp_nums:
+        return True
 
     return False
 

@@ -36,3 +36,60 @@ export function saveSession(session: UserSession) {
     localStorage.setItem('algomentor_session', JSON.stringify(session));
   }
 }
+
+export function clearSession() {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem('algomentor_session');
+  }
+}
+
+export async function authenticateWithSupabase(
+  email: string,
+  password: string,
+  mode: 'login' | 'signup',
+  fullName?: string
+): Promise<{ session?: UserSession; error?: string }> {
+  if (!isSupabaseConfigured) {
+    return {
+      session: {
+        isLoggedIn: true,
+        email,
+        fullName: fullName?.trim() || email.split('@')[0] || 'Student',
+        isDemo: false,
+      },
+    };
+  }
+  const endpoint =
+    mode === 'signup'
+      ? `${SUPABASE_URL}/auth/v1/signup`
+      : `${SUPABASE_URL}/auth/v1/token?grant_type=password`;
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(
+        mode === 'signup'
+          ? { email, password, data: { full_name: fullName || email.split('@')[0] } }
+          : { email, password }
+      ),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      return { error: data?.error_description || data?.msg || data?.message || 'Authentication failed' };
+    }
+    const user = data?.user || {};
+    return {
+      session: {
+        isLoggedIn: true,
+        email: user.email || email,
+        fullName: user.user_metadata?.full_name || fullName || email.split('@')[0],
+        isDemo: false,
+      },
+    };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Network error during authentication' };
+  }
+}

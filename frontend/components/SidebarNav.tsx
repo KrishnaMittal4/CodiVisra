@@ -1,11 +1,13 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BrainCircuit, Home, BookOpen, Target, BarChart3,
-  Rocket, Bug, AlertTriangle, RotateCcw, Sparkles, Settings
+  Rocket, Bug, AlertTriangle, RotateCcw, Sparkles, Settings, LogIn, User
 } from 'lucide-react';
+import { getCurrentSession, UserSession } from '../lib/supabase';
 
 const navSections = [
   {
@@ -47,6 +49,11 @@ const navSections = [
 
 export function SidebarNav() {
   const pathname = usePathname();
+  const [session, setSession] = useState<UserSession | null>(null);
+
+  useEffect(() => {
+    setSession(getCurrentSession());
+  }, [pathname]);
 
   return (
     <aside className="sidebar">
@@ -91,21 +98,42 @@ export function SidebarNav() {
         ))}
       </nav>
 
-      <div style={{ marginTop: 'auto', paddingTop: 16, borderTop: '1px solid #1e2637' }}>
+      <div style={{ marginTop: 'auto', paddingTop: 16, borderTop: '1px solid #1e2637', display: 'flex', flexDirection: 'column', gap: 4 }}>
         <Link
-          href="/progress"
+          href="/settings"
+          className={pathname === '/settings' ? 'active' : ''}
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: 8,
             padding: '8px 12px',
             borderRadius: 6,
-            color: '#8e98ae',
+            color: pathname === '/settings' ? '#eef2ff' : '#8e98ae',
             fontSize: 13,
             textDecoration: 'none'
           }}
         >
           <Settings size={15} /> Settings
+        </Link>
+        <Link
+          href="/login"
+          className={pathname === '/login' ? 'active' : ''}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '8px 12px',
+            borderRadius: 6,
+            color: pathname === '/login' ? '#eef2ff' : '#9da7ff',
+            background: 'rgba(124, 134, 248, 0.08)',
+            fontSize: 12,
+            textDecoration: 'none'
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <User size={14} /> {session?.fullName || 'Sign In'}
+          </span>
+          <LogIn size={13} />
         </Link>
       </div>
 

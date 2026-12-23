@@ -43,7 +43,7 @@ type TestResult = {
   passed: boolean | null;
   verdict: 'Accepted' | 'Wrong Answer' | 'Time Limit Exceeded' | 'Runtime Error' | 'Compile Error';
   runtimeMs?: number | null;
-  actual?: number[];
+  actual?: (number | null)[] | string;
   error?: string;
 };
 
@@ -113,17 +113,17 @@ function PracticeContent() {
     if (!queryText) setMentorInput('');
     setMentorLoading(true);
     try {
-      const res = await api<{ content: string; key_takeaway?: string }>('/api/mentor/hint', {
+      const res = await api<{ answer?: string; hint?: string; provider_used?: string }>('/api/mentor/explain', {
         method: 'POST',
         body: JSON.stringify({
+          query: q,
           algorithm: challenge.algorithm,
-          pattern: challenge.pattern,
-          hint_level: Math.max(1, hintsUsed),
           code,
-          user_question: q,
+          mode: 'socratic',
+          session_id: challenge.id,
         }),
       });
-      setMentorChat(c => [...c, { role: 'assistant', text: res.content || 'Consider how the loop invariant guarantees convergence on every step.' }]);
+      setMentorChat(c => [...c, { role: 'assistant', text: res.answer || res.hint || 'Consider how the loop invariant guarantees convergence on every step.' }]);
     } catch {
       setMentorChat(c => [...c, { role: 'assistant', text: `For ${challenge.name}, test your boundary updates on empty or single-element inputs.` }]);
     } finally {
@@ -542,17 +542,30 @@ function PracticeContent() {
       }
       if (res.tests?.results) {
         setTestResults(
-          res.tests.results.map((r: any) => ({
-            label: r.label,
-            input: r.input,
-            expected: challenge.expected,
-            isEdge: r.is_edge,
-            passed: r.status === 'passed',
-            verdict: r.status === 'passed' ? 'Accepted' : (r.status === 'timeout' ? 'Time Limit Exceeded' : (r.status === 'compilation_error' ? 'Compile Error' : (r.status === 'runtime_error' ? 'Runtime Error' : 'Wrong Answer'))),
-            runtimeMs: r.execution_time_ms,
-            actual: r.actual_output ? [r.actual_output] : undefined,
-            error: r.error,
-          }))
+          res.tests.results.map((r: any) => {
+            const tc = challenge.testCases.find(t => t.label === r.label) || challenge.testCases[0];
+            let actualParsed: (number | null)[] | string | undefined = undefined;
+            if (r.actual_output !== undefined && r.actual_output !== null && String(r.actual_output).trim() !== '') {
+              try {
+                const parsed = JSON.parse(r.actual_output);
+                if (Array.isArray(parsed)) actualParsed = parsed;
+                else actualParsed = String(parsed);
+              } catch {
+                actualParsed = String(r.actual_output).trim();
+              }
+            }
+            return {
+              label: r.label,
+              input: r.input,
+              expected: tc ? tc.expected : challenge.expected,
+              isEdge: r.is_edge,
+              passed: r.status === 'passed',
+              verdict: r.status === 'passed' ? 'Accepted' : (r.status === 'timeout' ? 'Time Limit Exceeded' : (r.status === 'compilation_error' ? 'Compile Error' : (r.status === 'runtime_error' ? 'Runtime Error' : 'Wrong Answer'))),
+              runtimeMs: r.execution_time_ms,
+              actual: actualParsed,
+              error: r.error,
+            };
+          })
         );
       }
       if (res.visual_debug_session) {
@@ -1125,7 +1138,9 @@ function PracticeContent() {
                         {!r.passed && (
                           <div style={{ fontSize: 10, color: '#fecaca', marginTop: 6, fontFamily: 'JetBrains Mono, monospace' }}>
                             <div>In: [{r.input}]</div>
-                            {r.actual && <div>Out: [{r.actual.join(', ')}]</div>}
+                            {r.actual !== undefined && (
+                              <div>Out: {Array.isArray(r.actual) ? `[${r.actual.join(', ')}]` : String(r.actual)}</div>
+                            )}
                             <div>Exp: [{r.expected.join(', ')}]</div>
                             {r.error && <div>Err: {r.error}</div>}
                             <button
