@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Sparkles, Send, Play, Pause, SkipBack, SkipForward, RotateCcw,
-  Volume2, VolumeX, Code2, Bug, Rocket, MessageSquare, HelpCircle, Loader2
+  Volume2, VolumeX, Code2, Bug, Rocket, MessageSquare, HelpCircle, Loader2,
+  Copy, Check, Trash2
 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { VisualCanvas } from '../../components/VisualCanvas';
@@ -39,10 +40,35 @@ interface TracePayload {
 
 const STARTER_PROMPTS = [
   'Explain Two Sum using Hash Map',
+  'Can you give me in C++?',
   'How does Binary Search work on [3, 7, 12, 19, 24, 31]?',
   'Show Array Insertion with right-to-left shifting',
   'Trace Insertion Sort step by step',
 ];
+
+function renderFormattedText(text: string) {
+  const lines = text.split('\n');
+  return lines.map((line, lIdx) => {
+    const tokens = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    return (
+      <div key={lIdx} style={{ minHeight: line.trim() ? undefined : 8 }}>
+        {tokens.map((tok, tIdx) => {
+          if (tok.startsWith('**') && tok.endsWith('**')) {
+            return <strong key={tIdx} style={{ color: '#eef2ff' }}>{tok.slice(2, -2)}</strong>;
+          }
+          if (tok.startsWith('`') && tok.endsWith('`')) {
+            return (
+              <code key={tIdx} style={{ background: '#111726', color: '#9da7ff', padding: '1px 5px', borderRadius: 4, fontSize: '0.9em', fontFamily: 'JetBrains Mono, monospace' }}>
+                {tok.slice(1, -1)}
+              </code>
+            );
+          }
+          return <Fragment key={tIdx}>{tok}</Fragment>;
+        })}
+      </div>
+    );
+  });
+}
 
 export default function MentorAskAndAnimatePage() {
   const router = useRouter();
@@ -50,12 +76,14 @@ export default function MentorAskAndAnimatePage() {
   const [language, setLanguage] = useState<'python' | 'cpp' | 'java'>('python');
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string>('mentor-ask-animate');
 
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Ask me any DSA question! In **Full Solution + Animation** mode, I will write runnable code and immediately animate every execution step on the right. Switch to **Socratic Guide** if you prefer progressive hints.',
+      text: 'Ask me any DSA question! In **Full Solution + Animation** mode, I will write runnable code and immediately animate every execution step on the right. You can also ask follow-ups like `"can you give me in C++"` or `"try with [5, 2, 9, 1]"`.',
     },
   ]);
 
@@ -103,6 +131,28 @@ export default function MentorAskAndAnimatePage() {
     };
   }, [playing, stepIdx, steps, speed, voiceOn]);
 
+  const copyCode = (id: string, code: string) => {
+    navigator.clipboard?.writeText(code);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1500);
+  };
+
+  const resetChat = () => {
+    setPlaying(false);
+    cancelNarration();
+    setSessionId(`mentor-${Date.now()}`);
+    setMessages([
+      {
+        id: 'welcome-new',
+        role: 'assistant',
+        text: 'Started a fresh session! Ask any DSA problem and I will explain, write code, and animate it live.',
+      },
+    ]);
+    setActiveCode('');
+    setTrace(null);
+    setStepIdx(0);
+  };
+
   const sendPrompt = async (promptText?: string) => {
     const q = (promptText ?? inputQuery).trim();
     if (!q || loading) return;
@@ -129,12 +179,16 @@ export default function MentorAskAndAnimatePage() {
           query: q,
           language,
           mode,
-          session_id: 'mentor-ask-animate',
+          session_id: sessionId,
           code: activeCode || undefined,
           input_data: activeInputData || undefined,
           target: activeTarget,
         }),
       });
+
+      if (res.language && res.language !== language) {
+        setLanguage(res.language);
+      }
 
       setMessages(prev => [
         ...prev,
@@ -276,12 +330,22 @@ export default function MentorAskAndAnimatePage() {
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 1fr) minmax(380px, 1.25fr)', gap: 16, alignItems: 'start' }}>
         {/* LEFT: ChatGPT-Style Conversation Pane */}
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', height: '74vh', minHeight: 520 }}>
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', height: '76vh', minHeight: 540 }}>
           <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13 }}>
               <MessageSquare size={14} color="#7c86f8" /> Mentor Chat
             </span>
-            <span className="eyebrow">{mode === 'solution' ? 'CODE + TRACE' : 'HINT MODE'}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="eyebrow">{mode === 'solution' ? 'CODE + TRACE' : 'HINT MODE'}</span>
+              <button
+                onClick={resetChat}
+                className="btn-secondary"
+                style={{ fontSize: 10.5, padding: '3px 8px' }}
+                title="Start New Chat"
+              >
+                <Trash2 size={11} /> New Chat
+              </button>
+            </div>
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -290,13 +354,13 @@ export default function MentorAskAndAnimatePage() {
                 key={m.id}
                 style={{
                   alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
-                  maxWidth: '92%',
+                  maxWidth: '94%',
                   background: m.role === 'user' ? 'rgba(124, 134, 248, 0.16)' : '#080b12',
                   border: m.role === 'user' ? '1px solid #7c86f8' : '1px solid #1e2637',
                   borderRadius: 10,
                   padding: '10px 12px',
                   fontSize: 12.5,
-                  color: '#eef2ff',
+                  color: '#d8deee',
                 }}
               >
                 {m.algorithmName && (
@@ -305,21 +369,29 @@ export default function MentorAskAndAnimatePage() {
                     {m.provider && <span style={{ color: '#64748b' }}>via {m.provider}</span>}
                   </div>
                 )}
-                <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{m.text}</div>
+                <div style={{ lineHeight: 1.55 }}>{renderFormattedText(m.text)}</div>
                 {m.code && (
-                  <pre style={{
-                    marginTop: 10,
-                    padding: 10,
-                    background: '#05070c',
-                    border: '1px solid #1e2637',
-                    borderRadius: 8,
-                    fontSize: 11,
-                    fontFamily: 'JetBrains Mono, monospace',
-                    color: '#c7d2fe',
-                    overflowX: 'auto',
-                  }}>
-                    <code>{m.code}</code>
-                  </pre>
+                  <div style={{ marginTop: 10, border: '1px solid #1e2637', borderRadius: 8, overflow: 'hidden', background: '#05070c' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 10px', background: '#0b101a', borderBottom: '1px solid #1e2637', fontSize: 10, color: '#8e98ae' }}>
+                      <span style={{ textTransform: 'uppercase', fontWeight: 700 }}>{m.language || language}</span>
+                      <button
+                        onClick={() => copyCode(m.id, m.code!)}
+                        style={{ background: 'transparent', border: 'none', color: '#9da7ff', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: 10 }}
+                      >
+                        {copiedId === m.id ? <><Check size={11} color="#64d98b" /> Copied</> : <><Copy size={11} /> Copy</>}
+                      </button>
+                    </div>
+                    <pre style={{
+                      margin: 0,
+                      padding: 10,
+                      fontSize: 11,
+                      fontFamily: 'JetBrains Mono, monospace',
+                      color: '#c7d2fe',
+                      overflowX: 'auto',
+                    }}>
+                      <code>{m.code}</code>
+                    </pre>
+                  </div>
                 )}
               </div>
             ))}
@@ -357,7 +429,7 @@ export default function MentorAskAndAnimatePage() {
               type="text"
               value={inputQuery}
               onChange={e => setInputQuery(e.target.value)}
-              placeholder="Ask any DSA question (e.g. 'Solve Two Sum and animate it')..."
+              placeholder="Ask any DSA question or follow-up (e.g. 'give me in C++')..."
               style={{
                 flex: 1,
                 background: '#080b12',
@@ -374,14 +446,19 @@ export default function MentorAskAndAnimatePage() {
           </form>
         </div>
 
-        {/* RIGHT: Live Animated Execution Canvas */}
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', minHeight: 520 }}>
+        {/* RIGHT: Live Animated Execution Canvas + Synchronized Code & Variables */}
+        <div className="panel" style={{ display: 'flex', flexDirection: 'column', minHeight: 540 }}>
           <div className="panel-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Rocket size={15} color="#64d98b" />
               <span style={{ fontWeight: 600, fontSize: 13 }}>
                 {trace ? trace.algorithm_name : 'Live Animation Canvas'}
               </span>
+              {trace?.complexity && (
+                <span style={{ fontSize: 10, color: '#9da7ff', background: 'rgba(124,134,248,0.1)', border: '1px solid #1e2637', padding: '2px 6px', borderRadius: 4 }}>
+                  {trace.complexity.time} · {trace.complexity.space}
+                </span>
+              )}
             </div>
             {activeCode && (
               <div style={{ display: 'flex', gap: 6 }}>
@@ -406,6 +483,29 @@ export default function MentorAskAndAnimatePage() {
                 operationsSummary={trace.operations_summary}
                 warnings={trace.warnings}
               />
+
+              {/* Clickable Step Timeline */}
+              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                {steps.map((_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => { setPlaying(false); setStepIdx(i); }}
+                    style={{
+                      minWidth: 26,
+                      height: 24,
+                      borderRadius: 5,
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      border: i === stepIdx ? '1px solid #7c86f8' : '1px solid #1e2637',
+                      background: i === stepIdx ? '#7c86f8' : i < stepIdx ? 'rgba(100,217,139,0.12)' : '#080b12',
+                      color: i === stepIdx ? '#080b12' : i < stepIdx ? '#64d98b' : '#8e98ae',
+                    }}
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+              </div>
 
               {/* Playback Controls */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, background: '#080b12', border: '1px solid #1e2637', borderRadius: 10, padding: '8px 12px' }}>
@@ -464,6 +564,44 @@ export default function MentorAskAndAnimatePage() {
                   >
                     {voiceOn ? <Volume2 size={13} color="#64d98b" /> : <VolumeX size={13} />}
                   </button>
+                </div>
+              </div>
+
+              {/* Synchronized Source Code & Variables */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 10 }}>
+                <div style={{ background: '#080b12', border: '1px solid #1e2637', borderRadius: 8, padding: 8, maxHeight: 170, overflowY: 'auto', fontFamily: 'JetBrains Mono, monospace', fontSize: 11 }}>
+                  <div className="eyebrow" style={{ marginBottom: 4 }}>SYNCHRONIZED CODE (LINE {currentStep.line})</div>
+                  {trace.code_lines.map((lineText, lIdx) => {
+                    const isCur = lIdx + 1 === currentStep.line;
+                    return (
+                      <div
+                        key={lIdx}
+                        style={{
+                          display: 'flex',
+                          gap: 8,
+                          padding: '1px 6px',
+                          borderRadius: 4,
+                          background: isCur ? 'rgba(124,134,248,0.18)' : 'transparent',
+                          color: isCur ? '#eef2ff' : '#8e98ae',
+                        }}
+                      >
+                        <span style={{ color: isCur ? '#7c86f8' : '#475569', minWidth: 16 }}>{isCur ? '▶' : lIdx + 1}</span>
+                        <span style={{ whiteSpace: 'pre' }}>{lineText || ' '}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div style={{ background: '#080b12', border: '1px solid #1e2637', borderRadius: 8, padding: 8, maxHeight: 170, overflowY: 'auto' }}>
+                  <div className="eyebrow" style={{ marginBottom: 6 }}>VARIABLES &amp; STEP NOTE</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 8 }}>
+                    {Object.entries(currentStep.vars || {}).map(([k, v]) => (
+                      <span key={k} style={{ fontSize: 10.5, fontFamily: 'JetBrains Mono, monospace', background: '#111726', border: '1px solid #1e2637', borderRadius: 5, padding: '2px 6px', color: '#c7d2fe' }}>
+                        <b style={{ color: '#7c86f8' }}>{k}</b>={String(v)}
+                      </span>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#94a3b8', lineHeight: 1.4 }}>{currentStep.message}</div>
                 </div>
               </div>
 

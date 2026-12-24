@@ -315,22 +315,44 @@ _DSA_TEMPLATES: Dict[str, Dict[str, Any]] = {
 }
 
 
-def _match_template(query: str) -> Optional[Dict[str, Any]]:
+def _detect_language_intent(query: str, default_lang: str) -> str:
+    q = query.lower()
+    if re.search(r"\b(c\+\+|cpp|cplusplus)\b", q) or "c++" in q:
+        return "cpp"
+    if re.search(r"\bjava\b", q) and "javascript" not in q:
+        return "java"
+    if re.search(r"\b(python|py|python3)\b", q):
+        return "python"
+    return default_lang if default_lang in ("python", "cpp", "java") else "python"
+
+
+def _extract_input_and_target(query: str) -> tuple[Optional[str], Optional[int]]:
+    arr_match = re.search(r"[\[{]\s*(-?\d+(?:\s*,\s*-?\d+)+)\s*[\]}]", query)
+    inp = arr_match.group(1) if arr_match else None
+    tgt_match = re.search(r"\btarget\s*(?:=|is|:)?\s*(-?\d+)\b", query, re.I)
+    tgt = int(tgt_match.group(1)) if tgt_match else None
+    return inp, tgt
+
+
+_SESSION_STATE: Dict[str, Dict[str, Any]] = {}
+
+
+def _match_template(query: str) -> Optional[tuple[str, Dict[str, Any]]]:
     q = query.lower()
     if any(k in q for k in ("two sum", "twosum", "pair sum", "complement")):
-        return _DSA_TEMPLATES["two_sum"]
+        return "two_sum", _DSA_TEMPLATES["two_sum"]
     if any(k in q for k in ("binary search", "bsearch", "sorted search", "left = mid")):
-        return _DSA_TEMPLATES["binary_search"]
+        return "binary_search", _DSA_TEMPLATES["binary_search"]
     if any(k in q for k in ("insert", "shift right", "array insertion")):
         if "insertion sort" in q:
-            return _DSA_TEMPLATES["insertion_sort"]
-        return _DSA_TEMPLATES["array_insertion"]
+            return "insertion_sort", _DSA_TEMPLATES["insertion_sort"]
+        return "array_insertion", _DSA_TEMPLATES["array_insertion"]
     if "insertion sort" in q:
-        return _DSA_TEMPLATES["insertion_sort"]
+        return "insertion_sort", _DSA_TEMPLATES["insertion_sort"]
     if any(k in q for k in ("bubble", "sort")):
-        return _DSA_TEMPLATES["bubble_sort"]
+        return "bubble_sort", _DSA_TEMPLATES["bubble_sort"]
     if any(k in q for k in ("reverse", "two pointer", "palindrome")):
-        return _DSA_TEMPLATES["reverse_array"]
+        return "reverse_array", _DSA_TEMPLATES["reverse_array"]
     return None
 
 
@@ -407,19 +429,26 @@ async def ask_and_animate(
     input_data: Optional[str] = None,
     target: Optional[int] = None,
 ) -> Dict[str, Any]:
-    lang = language.lower() if language.lower() in ("python", "cpp", "java") else "python"
+    req_lang = language.lower() if language.lower() in ("python", "cpp", "java") else "python"
+    lang = _detect_language_intent(query, req_lang)
+    q_inp, q_tgt = _extract_input_and_target(query)
+    prev_state = _SESSION_STATE.get(session_id, {})
+
     answer = ""
-    alg_name = "AI Mentor Walkthrough"
-    sol_code = code
-    inp = input_data
-    tgt = target
+    alg_name = prev_state.get("algorithm_name") or "AI Mentor Walkthrough"
+    # Only reuse previous code if the language did NOT change
+    same_lang = prev_state.get("language", lang) == lang
+    sol_code = code if same_lang else None
+    inp = q_inp or input_data or prev_state.get("input_data")
+    tgt = q_tgt if q_tgt is not None else (target if target is not None else prev_state.get("target"))
     provider_used = "rag-deterministic"
+    matched_key: Optional[str] = None
 
     if mode == "socratic":
         rag_res = await rag_service.explain_with_rag(
             query=query,
             session_id=session_id,
-            code=code,
+            code=sol_code,
             mode="socratic",
         )
         answer = rag_res.get("answer") or "Think about the loop invariant and boundary conditions."
@@ -428,28 +457,39 @@ async def ask_and_animate(
         if not sol_code:
             sol_code = _extract_code_block(answer)
     else:
-        llm_res = await _ask_llm_solution(query, lang)
+        # Enrich follow-up queries with previous topic context for LLM
+        effective_query = query
+        if prev_state.get("algorithm_name") and len(query.split()) <= 8 and not _match_template(query):
+            effective_query = f"For {prev_state['algorithm_name']}: {query}"
+
+        llm_res = await _ask_llm_solution(effective_query, lang)
         if llm_res and llm_res.get("code"):
             answer = str(llm_res.get("answer") or "")
             sol_code = str(llm_res["code"])
             alg_name = str(llm_res.get("algorithm_name") or alg_name)
-            inp = inp or llm_res.get("input_data") or "2, 7, 11, 15"
-            tgt = tgt if tgt is not None else llm_res.get("target")
+            inp = q_inp or llm_res.get("input_data") or inp or "2, 7, 11, 15"
+            tgt = q_tgt if q_tgt is not None else (llm_res.get("target") if llm_res.get("target") is not None else tgt)
             provider_used = str(llm_res.get("provider_used") or "llm")
         else:
-            tmpl = _match_template(query)
-            if tmpl:
-                answer = tmpl["answer"]
+            matched = _match_template(query)
+            if not matched and prev_state.get("template_key") in _DSA_TEMPLATES:
+                # Follow-up like "can you give me in c++" or "try with [1, 5, 3]"
+                matched = (prev_state["template_key"], _DSA_TEMPLATES[prev_state["template_key"]])
+
+            if matched:
+                matched_key, tmpl = matched
+                lang_label = {"python": "Python", "cpp": "C++", "java": "Java"}[lang]
+                answer = f"**{tmpl['algorithm_name']} ({lang_label})**\n\n{tmpl['answer']}"
                 sol_code = tmpl["code"].get(lang, tmpl["code"]["python"])
                 alg_name = tmpl["algorithm_name"]
-                inp = inp or tmpl["input_data"]
-                tgt = tgt if tgt is not None else tmpl["target"]
+                inp = q_inp or tmpl["input_data"]
+                tgt = q_tgt if q_tgt is not None else tmpl["target"]
                 provider_used = "algomentor-curated"
             else:
                 rag_res = await rag_service.explain_with_rag(
-                    query=query,
+                    query=effective_query,
                     session_id=session_id,
-                    code=code,
+                    code=sol_code,
                     mode="solution",
                 )
                 answer = rag_res.get("answer") or "Here is a step-by-step trace of the requested pattern."
@@ -457,6 +497,14 @@ async def ask_and_animate(
                 sol_code = sol_code or _extract_code_block(answer) or _DSA_TEMPLATES["binary_search"]["code"][lang]
                 inp = inp or "3, 7, 12, 19, 24, 31"
                 tgt = tgt if tgt is not None else 19
+
+    _SESSION_STATE[session_id] = {
+        "template_key": matched_key or prev_state.get("template_key"),
+        "algorithm_name": alg_name,
+        "language": lang,
+        "input_data": inp or "2, 7, 11, 15",
+        "target": tgt,
+    }
 
     trace_data = None
     if sol_code and sol_code.strip():
