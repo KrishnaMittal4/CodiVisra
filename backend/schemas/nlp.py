@@ -63,3 +63,13 @@ class MentorExplainRequest(BaseModel):
     algorithm: Optional[str] = None
     code: Optional[str] = None
     mode: str = "socratic"
+
+
+class MentorAskAnimateRequest(BaseModel):
+    query: str = Field(..., min_length=1)
+    language: str = "python"
+    mode: str = "solution"  # "solution" | "socratic"
+    session_id: str = "mentor-chat"
+    code: Optional[str] = None
+    input_data: Optional[str] = None
+    target: Optional[int] = None

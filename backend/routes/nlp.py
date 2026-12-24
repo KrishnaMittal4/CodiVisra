@@ -11,6 +11,7 @@ from schemas.nlp import (
     CodeSearchRequest,
     ErrorClassificationRequest,
     IntentRequest,
+    MentorAskAnimateRequest,
     MentorExplainRequest,
     MentorFeedbackRequest,
     MentorHintRequest,
@@ -20,6 +21,7 @@ from schemas.nlp import (
 from services.embedding_service import embedding_service
 from services.error_classifier import classify_error
 from services.feedback_service import generate_personalized_feedback, generate_progressive_hint
+from services.mentor_animate import ask_and_animate
 from services.nlp_service import classify_intent, explain_complexity_nl, search_code_nl
 from services.rag_service import rag_service
 from services.counterexample_service import find_counterexample
@@ -117,6 +119,19 @@ async def mentor_rag_explain(req: MentorExplainRequest):
         mode=req.mode,
     )
     return {"intent": intent, **rag_res}
+
+
+@router.post("/api/mentor/ask-and-animate")
+async def mentor_ask_and_animate(req: MentorAskAnimateRequest):
+    return await ask_and_animate(
+        query=req.query,
+        language=req.language,
+        mode=req.mode,
+        session_id=req.session_id,
+        code=req.code,
+        input_data=req.input_data,
+        target=req.target,
+    )
 
 
 @router.get("/api/learning/profile")

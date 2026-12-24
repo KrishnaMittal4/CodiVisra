@@ -1,0 +1,486 @@
+"""
+AlgoMentor AI — Ask & Animate Service (ChatGPT-Style Conversational Tutor + Live Trace)
+Combines RAG / LLM conversational answers with real execution tracing (`ai_service.visualize_code`).
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Dict, Optional
+
+import httpx
+
+from core.config import settings
+from schemas.ai import CodeVisualizationRequest
+from services.ai_service import ai_service
+from services.rag_service import rag_service
+
+
+_DSA_TEMPLATES: Dict[str, Dict[str, Any]] = {
+    "two_sum": {
+        "algorithm_name": "Two Sum (Hash Map Lookup)",
+        "input_data": "2, 7, 11, 15",
+        "target": 9,
+        "answer": (
+            "**Two Sum (Optimal O(n) Hash Map Approach)**\n\n"
+            "Instead of checking all pairs in $O(n^2)$ time, we scan the array once and store each visited value's index in a Hash Map (`seen`). "
+            "For each element `x`, we compute `complement = target - x` and check if `complement` is already in `seen` in $O(1)$ average time.\n\n"
+            "- **Time Complexity:** `O(n)`\n"
+            "- **Space Complexity:** `O(n)`"
+        ),
+        "code": {
+            "python": (
+                "def two_sum(arr, target=9):\n"
+                "    seen = {}\n"
+                "    for i, x in enumerate(arr):\n"
+                "        comp = target - x\n"
+                "        if comp in seen:\n"
+                "            return [seen[comp], i]\n"
+                "        seen[x] = i\n"
+                "    return []"
+            ),
+            "cpp": (
+                "#include <vector>\n"
+                "#include <unordered_map>\n"
+                "using namespace std;\n"
+                "vector<int> twoSum(vector<int>& arr, int target) {\n"
+                "    unordered_map<int, int> mp;\n"
+                "    for (int i = 0; i < (int)arr.size(); i++) {\n"
+                "        int complement = target - arr[i];\n"
+                "        if (mp.find(complement) != mp.end()) return {mp[complement], i};\n"
+                "        mp[arr[i]] = i;\n"
+                "    }\n"
+                "    return {};\n"
+                "}"
+            ),
+            "java": (
+                "import java.util.*;\n"
+                "class Solution {\n"
+                "    public static int[] twoSum(int[] arr, int target) {\n"
+                "        Map<Integer, Integer> map = new HashMap<>();\n"
+                "        for (int i = 0; i < arr.length; i++) {\n"
+                "            int complement = target - arr[i];\n"
+                "            if (map.containsKey(complement)) return new int[]{map.get(complement), i};\n"
+                "            map.put(arr[i], i);\n"
+                "        }\n"
+                "        return new int[]{};\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
+    "binary_search": {
+        "algorithm_name": "Binary Search",
+        "input_data": "3, 7, 12, 19, 24, 31",
+        "target": 19,
+        "answer": (
+            "**Binary Search (Monotonic Halving)**\n\n"
+            "Because the array is sorted, we maintain an inclusive search interval `[left, right]` and probe `mid = left + (right - left) // 2`. "
+            "If `arr[mid] < target`, we advance `left = mid + 1` (strictly shrinking the interval); if `arr[mid] > target`, we set `right = mid - 1`.\n\n"
+            "- **Time Complexity:** `O(log n)`\n"
+            "- **Space Complexity:** `O(1)`"
+        ),
+        "code": {
+            "python": (
+                "def binary_search(arr, target=19):\n"
+                "    left, right = 0, len(arr) - 1\n"
+                "    while left <= right:\n"
+                "        mid = left + (right - left) // 2\n"
+                "        if arr[mid] == target:\n"
+                "            return mid\n"
+                "        elif arr[mid] < target:\n"
+                "            left = mid + 1\n"
+                "        else:\n"
+                "            right = mid - 1\n"
+                "    return -1"
+            ),
+            "cpp": (
+                "#include <vector>\n"
+                "using namespace std;\n"
+                "int binarySearch(vector<int>& arr, int target) {\n"
+                "    int left = 0, right = (int)arr.size() - 1;\n"
+                "    while (left <= right) {\n"
+                "        int mid = left + (right - left) / 2;\n"
+                "        if (arr[mid] == target) return mid;\n"
+                "        if (arr[mid] < target) left = mid + 1;\n"
+                "        else right = mid - 1;\n"
+                "    }\n"
+                "    return -1;\n"
+                "}"
+            ),
+            "java": (
+                "class Solution {\n"
+                "    public static int binarySearch(int[] arr, int target) {\n"
+                "        int left = 0, right = arr.length - 1;\n"
+                "        while (left <= right) {\n"
+                "            int mid = left + (right - left) / 2;\n"
+                "            if (arr[mid] == target) return mid;\n"
+                "            if (arr[mid] < target) left = mid + 1;\n"
+                "            else right = mid - 1;\n"
+                "        }\n"
+                "        return -1;\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
+    "array_insertion": {
+        "algorithm_name": "Array Insertion (Right-to-Left Shift)",
+        "input_data": "10, 20, 30, 40, 50",
+        "target": 25,
+        "answer": (
+            "**Array Insertion (Why Right-to-Left Shifting Matters)**\n\n"
+            "To insert `value = 25` at 1-based `position = 3` (index `2`) without overwriting existing elements, we shift elements **from right to left** (`i = n` down to `position`). "
+            "Each step copies `arr[i - 1]` into `arr[i]` before `arr[i - 1]` is overwritten.\n\n"
+            "- **Time Complexity:** `O(n)`\n"
+            "- **Space Complexity:** `O(1)`"
+        ),
+        "code": {
+            "python": (
+                "def insert_at(arr):\n"
+                "    n = len(arr)\n"
+                "    position = 3\n"
+                "    value = 25\n"
+                "    arr.append(0)\n"
+                "    for i in range(n, position - 1, -1):\n"
+                "        arr[i] = arr[i - 1]\n"
+                "    arr[position - 1] = value\n"
+                "    return arr"
+            ),
+            "cpp": (
+                "int arr[100] = {10, 20, 30, 40, 50};\n"
+                "int n = 5;\n"
+                "int position = 3;\n"
+                "int value = 25;\n"
+                "for (int i = n; i >= position; i--) {\n"
+                "    arr[i] = arr[i - 1];\n"
+                "}\n"
+                "arr[position - 1] = value;\n"
+                "n++;"
+            ),
+            "java": (
+                "class Solution {\n"
+                "    public static void insert(int[] arr, int n, int position, int value) {\n"
+                "        for (int i = n; i >= position; i--) {\n"
+                "            arr[i] = arr[i - 1];\n"
+                "        }\n"
+                "        arr[position - 1] = value;\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
+    "insertion_sort": {
+        "algorithm_name": "Insertion Sort",
+        "input_data": "8, 3, 7, 2, 5",
+        "target": None,
+        "answer": (
+            "**Insertion Sort (Growing Sorted Prefix)**\n\n"
+            "We maintain a sorted prefix `arr[0..i-1]`, pick `key = arr[i]`, and shift larger elements right until we find the exact spot to insert `key`.\n\n"
+            "- **Time Complexity:** `O(n²)` worst case, `O(n)` nearly sorted\n"
+            "- **Space Complexity:** `O(1)`"
+        ),
+        "code": {
+            "python": (
+                "def insertion_sort(arr):\n"
+                "    for i in range(1, len(arr)):\n"
+                "        key = arr[i]\n"
+                "        j = i - 1\n"
+                "        while j >= 0 and arr[j] > key:\n"
+                "            arr[j + 1] = arr[j]\n"
+                "            j -= 1\n"
+                "        arr[j + 1] = key\n"
+                "    return arr"
+            ),
+            "cpp": (
+                "#include <vector>\n"
+                "using namespace std;\n"
+                "void insertionSort(vector<int>& arr) {\n"
+                "    for (int i = 1; i < (int)arr.size(); i++) {\n"
+                "        int key = arr[i], j = i - 1;\n"
+                "        while (j >= 0 && arr[j] > key) {\n"
+                "            arr[j + 1] = arr[j];\n"
+                "            j--;\n"
+                "        }\n"
+                "        arr[j + 1] = key;\n"
+                "    }\n"
+                "}"
+            ),
+            "java": (
+                "class Solution {\n"
+                "    public static void insertionSort(int[] arr) {\n"
+                "        for (int i = 1; i < arr.length; i++) {\n"
+                "            int key = arr[i], j = i - 1;\n"
+                "            while (j >= 0 && arr[j] > key) {\n"
+                "                arr[j + 1] = arr[j];\n"
+                "                j--;\n"
+                "            }\n"
+                "            arr[j + 1] = key;\n"
+                "        }\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
+    "bubble_sort": {
+        "algorithm_name": "Bubble Sort",
+        "input_data": "8, 3, 7, 2, 5",
+        "target": None,
+        "answer": (
+            "**Bubble Sort (Adjacent Swaps)**\n\n"
+            "On each pass, adjacent out-of-order elements are swapped so the largest remaining element bubbles to the end of the unsorted region.\n\n"
+            "- **Time Complexity:** `O(n²)`\n"
+            "- **Space Complexity:** `O(1)`"
+        ),
+        "code": {
+            "python": (
+                "def bubble_sort(arr):\n"
+                "    n = len(arr)\n"
+                "    for i in range(n):\n"
+                "        for j in range(0, n - i - 1):\n"
+                "            if arr[j] > arr[j + 1]:\n"
+                "                arr[j], arr[j + 1] = arr[j + 1], arr[j]\n"
+                "    return arr"
+            ),
+            "cpp": (
+                "#include <vector>\n"
+                "#include <algorithm>\n"
+                "using namespace std;\n"
+                "void bubbleSort(vector<int>& arr) {\n"
+                "    int n = arr.size();\n"
+                "    for (int i = 0; i < n; i++)\n"
+                "        for (int j = 0; j < n - i - 1; j++)\n"
+                "            if (arr[j] > arr[j + 1]) swap(arr[j], arr[j + 1]);\n"
+                "}"
+            ),
+            "java": (
+                "class Solution {\n"
+                "    public static void bubbleSort(int[] arr) {\n"
+                "        int n = arr.length;\n"
+                "        for (int i = 0; i < n; i++)\n"
+                "            for (int j = 0; j < n - i - 1; j++)\n"
+                "                if (arr[j] > arr[j + 1]) {\n"
+                "                    int t = arr[j]; arr[j] = arr[j + 1]; arr[j + 1] = t;\n"
+                "                }\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
+    "reverse_array": {
+        "algorithm_name": "Two-Pointer Array Reversal",
+        "input_data": "1, 2, 3, 4, 5, 6",
+        "target": None,
+        "answer": (
+            "**In-Place Array Reversal (Two Pointers)**\n\n"
+            "Place `left` at `0` and `right` at `n - 1`. Swap `arr[left]` and `arr[right]` while `left < right`, moving both pointers inward.\n\n"
+            "- **Time Complexity:** `O(n)`\n"
+            "- **Space Complexity:** `O(1)`"
+        ),
+        "code": {
+            "python": (
+                "def reverse_array(arr):\n"
+                "    left, right = 0, len(arr) - 1\n"
+                "    while left < right:\n"
+                "        arr[left], arr[right] = arr[right], arr[left]\n"
+                "        left += 1\n"
+                "        right -= 1\n"
+                "    return arr"
+            ),
+            "cpp": (
+                "#include <vector>\n"
+                "#include <algorithm>\n"
+                "using namespace std;\n"
+                "void reverseArray(vector<int>& arr) {\n"
+                "    int left = 0, right = (int)arr.size() - 1;\n"
+                "    while (left < right) {\n"
+                "        swap(arr[left], arr[right]);\n"
+                "        left++; right--;\n"
+                "    }\n"
+                "}"
+            ),
+            "java": (
+                "class Solution {\n"
+                "    public static void reverseArray(int[] arr) {\n"
+                "        int left = 0, right = arr.length - 1;\n"
+                "        while (left < right) {\n"
+                "            int t = arr[left]; arr[left] = arr[right]; arr[right] = t;\n"
+                "            left++; right--;\n"
+                "        }\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
+}
+
+
+def _match_template(query: str) -> Optional[Dict[str, Any]]:
+    q = query.lower()
+    if any(k in q for k in ("two sum", "twosum", "pair sum", "complement")):
+        return _DSA_TEMPLATES["two_sum"]
+    if any(k in q for k in ("binary search", "bsearch", "sorted search", "left = mid")):
+        return _DSA_TEMPLATES["binary_search"]
+    if any(k in q for k in ("insert", "shift right", "array insertion")):
+        if "insertion sort" in q:
+            return _DSA_TEMPLATES["insertion_sort"]
+        return _DSA_TEMPLATES["array_insertion"]
+    if "insertion sort" in q:
+        return _DSA_TEMPLATES["insertion_sort"]
+    if any(k in q for k in ("bubble", "sort")):
+        return _DSA_TEMPLATES["bubble_sort"]
+    if any(k in q for k in ("reverse", "two pointer", "palindrome")):
+        return _DSA_TEMPLATES["reverse_array"]
+    return None
+
+
+async def _ask_llm_solution(query: str, language: str) -> Optional[Dict[str, Any]]:
+    prompt = (
+        f"You are AlgoMentor, an expert DSA mentor. A student asks: {query}\n"
+        f"Target language: {language}.\n"
+        "Return strict JSON with keys:\n"
+        "- answer: clear 2-3 paragraph explanation with Time & Space complexity\n"
+        "- algorithm_name: short title\n"
+        "- code: clean runnable function in the requested language (e.g. `def solve(arr, ...):` for Python)\n"
+        "- input_data: comma-separated sample integer array like '2, 7, 11, 15'\n"
+        "- target: integer target if applicable, else null"
+    )
+    gemini_key = (settings.GEMINI_API_KEY or "").strip()
+    if gemini_key:
+        model = settings.GEMINI_MODEL or "gemini-1.5-flash"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+        try:
+            async with httpx.AsyncClient(timeout=18.0) as client:
+                res = await client.post(
+                    url,
+                    json={
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+                    },
+                )
+                if res.status_code == 200:
+                    text = res.json()["candidates"][0]["content"]["parts"][0]["text"]
+                    data = json.loads(text)
+                    data["provider_used"] = "gemini"
+                    return data
+        except Exception:
+            pass
+
+    groq_key = (settings.GROQ_API_KEY or "").strip()
+    if groq_key:
+        try:
+            async with httpx.AsyncClient(timeout=18.0) as client:
+                res = await client.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
+                    json={
+                        "model": settings.GROQ_MODEL or "llama-3.1-8b-instant",
+                        "messages": [
+                            {"role": "system", "content": "Output valid JSON only."},
+                            {"role": "user", "content": prompt},
+                        ],
+                        "temperature": 0.2,
+                        "response_format": {"type": "json_object"},
+                    },
+                )
+                if res.status_code == 200:
+                    text = res.json()["choices"][0]["message"]["content"]
+                    data = json.loads(text)
+                    data["provider_used"] = "groq"
+                    return data
+        except Exception:
+            pass
+    return None
+
+
+def _extract_code_block(text: str) -> Optional[str]:
+    m = re.search(r"```(?:\w+)?\n(.*?)```", text, re.S)
+    return m.group(1).strip() if m else None
+
+
+async def ask_and_animate(
+    query: str,
+    language: str = "python",
+    mode: str = "solution",
+    session_id: str = "mentor-chat",
+    code: Optional[str] = None,
+    input_data: Optional[str] = None,
+    target: Optional[int] = None,
+) -> Dict[str, Any]:
+    lang = language.lower() if language.lower() in ("python", "cpp", "java") else "python"
+    answer = ""
+    alg_name = "AI Mentor Walkthrough"
+    sol_code = code
+    inp = input_data
+    tgt = target
+    provider_used = "rag-deterministic"
+
+    if mode == "socratic":
+        rag_res = await rag_service.explain_with_rag(
+            query=query,
+            session_id=session_id,
+            code=code,
+            mode="socratic",
+        )
+        answer = rag_res.get("answer") or "Think about the loop invariant and boundary conditions."
+        provider_used = rag_res.get("provider_used", "rag-deterministic")
+        alg_name = rag_res.get("active_topic") or "Socratic Guide"
+        if not sol_code:
+            sol_code = _extract_code_block(answer)
+    else:
+        llm_res = await _ask_llm_solution(query, lang)
+        if llm_res and llm_res.get("code"):
+            answer = str(llm_res.get("answer") or "")
+            sol_code = str(llm_res["code"])
+            alg_name = str(llm_res.get("algorithm_name") or alg_name)
+            inp = inp or llm_res.get("input_data") or "2, 7, 11, 15"
+            tgt = tgt if tgt is not None else llm_res.get("target")
+            provider_used = str(llm_res.get("provider_used") or "llm")
+        else:
+            tmpl = _match_template(query)
+            if tmpl:
+                answer = tmpl["answer"]
+                sol_code = tmpl["code"].get(lang, tmpl["code"]["python"])
+                alg_name = tmpl["algorithm_name"]
+                inp = inp or tmpl["input_data"]
+                tgt = tgt if tgt is not None else tmpl["target"]
+                provider_used = "algomentor-curated"
+            else:
+                rag_res = await rag_service.explain_with_rag(
+                    query=query,
+                    session_id=session_id,
+                    code=code,
+                    mode="solution",
+                )
+                answer = rag_res.get("answer") or "Here is a step-by-step trace of the requested pattern."
+                provider_used = rag_res.get("provider_used", "rag-deterministic")
+                sol_code = sol_code or _extract_code_block(answer) or _DSA_TEMPLATES["binary_search"]["code"][lang]
+                inp = inp or "3, 7, 12, 19, 24, 31"
+                tgt = tgt if tgt is not None else 19
+
+    trace_data = None
+    if sol_code and sol_code.strip():
+        try:
+            vis = await ai_service.visualize_code(
+                CodeVisualizationRequest(
+                    code=sol_code,
+                    language=lang,
+                    input_data=inp or "2, 7, 11, 15",
+                    target=tgt,
+                    algorithm_name=alg_name,
+                )
+            )
+            trace_data = vis.model_dump() if hasattr(vis, "model_dump") else vis.dict()
+        except Exception:
+            trace_data = None
+
+    return {
+        "answer": answer,
+        "code": sol_code,
+        "language": lang,
+        "algorithm_name": alg_name,
+        "input_data": inp or "2, 7, 11, 15",
+        "target": tgt,
+        "provider_used": provider_used,
+        "trace": trace_data,
+    }

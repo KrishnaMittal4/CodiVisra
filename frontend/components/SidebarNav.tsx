@@ -42,7 +42,7 @@ const navSections = [
   {
     heading: 'AI',
     items: [
-      { href: '/playground?mentor=1', label: 'AI Mentor', icon: Sparkles },
+      { href: '/mentor', label: 'AI Mentor', icon: Sparkles },
     ]
   }
 ];
