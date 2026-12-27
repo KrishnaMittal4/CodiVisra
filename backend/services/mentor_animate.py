@@ -312,6 +312,138 @@ _DSA_TEMPLATES: Dict[str, Dict[str, Any]] = {
             ),
         },
     },
+    "stack": {
+        "algorithm_name": "Stack Operations (LIFO)",
+        "input_data": "10, 20, 30, 40",
+        "target": None,
+        "answer": (
+            "**Stack (Last-In, First-Out)**\n\n"
+            "Elements are pushed onto and popped from the `top` of the stack in $O(1)$ time. "
+            "Stacks power DFS, recursion call frames, parentheses matching, and monotonic stack problems.\n\n"
+            "- **Time Complexity:** `O(1)` per push/pop\n"
+            "- **Space Complexity:** `O(n)`"
+        ),
+        "code": {
+            "python": (
+                "def stack_demo(arr):\n"
+                "    stack = []\n"
+                "    for x in arr:\n"
+                "        stack.append(x)  # push\n"
+                "    top = stack.pop()\n"
+                "    return stack"
+            ),
+            "cpp": (
+                "#include <stack>\n"
+                "#include <vector>\n"
+                "using namespace std;\n"
+                "void stackDemo(vector<int>& arr) {\n"
+                "    stack<int> st;\n"
+                "    for (int x : arr) st.push(x);\n"
+                "    if (!st.empty()) st.pop();\n"
+                "}"
+            ),
+            "java": (
+                "import java.util.*;\n"
+                "class Solution {\n"
+                "    public static void stackDemo(int[] arr) {\n"
+                "        Stack<Integer> st = new Stack<>();\n"
+                "        for (int x : arr) st.push(x);\n"
+                "        if (!st.isEmpty()) st.pop();\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
+    "queue": {
+        "algorithm_name": "Queue Operations (FIFO)",
+        "input_data": "10, 20, 30, 40",
+        "target": None,
+        "answer": (
+            "**Queue (First-In, First-Out)**\n\n"
+            "Elements enter at the `rear` (`enqueue`) and leave from the `front` (`dequeue`) in $O(1)$ time. "
+            "Queues power Breadth-First Search (BFS), level-order tree traversal, and sliding window buffers.\n\n"
+            "- **Time Complexity:** `O(1)` per enqueue/dequeue\n"
+            "- **Space Complexity:** `O(n)`"
+        ),
+        "code": {
+            "python": (
+                "def queue_demo(arr):\n"
+                "    q = []\n"
+                "    for x in arr:\n"
+                "        q.append(x)   # enqueue\n"
+                "    front = q.pop(0)\n"
+                "    return q"
+            ),
+            "cpp": (
+                "#include <queue>\n"
+                "#include <vector>\n"
+                "using namespace std;\n"
+                "void queueDemo(vector<int>& arr) {\n"
+                "    queue<int> q;\n"
+                "    for (int x : arr) q.push(x);\n"
+                "    if (!q.empty()) q.pop();\n"
+                "}"
+            ),
+            "java": (
+                "import java.util.*;\n"
+                "class Solution {\n"
+                "    public static void queueDemo(int[] arr) {\n"
+                "        Queue<Integer> q = new LinkedList<>();\n"
+                "        for (int x : arr) q.offer(x);\n"
+                "        if (!q.isEmpty()) q.poll();\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
+    "matrix_dp": {
+        "algorithm_name": "2D Grid DP (Unique Paths)",
+        "input_data": "3, 4",
+        "target": None,
+        "answer": (
+            "**2D Matrix Dynamic Programming (Unique Paths)**\n\n"
+            "Each cell `dp[i][j]` equals the sum of paths from above `dp[i-1][j]` and from the left `dp[i][j-1]`. "
+            "The top row and left column are initialized to `1` as base cases.\n\n"
+            "- **Time Complexity:** `O(m × n)`\n"
+            "- **Space Complexity:** `O(m × n)`"
+        ),
+        "code": {
+            "python": (
+                "def unique_paths(dims):\n"
+                "    m = max(2, min(4, dims[0])) if len(dims) >= 1 else 3\n"
+                "    n = max(2, min(5, dims[1])) if len(dims) >= 2 else 4\n"
+                "    dp = [[1] * n for _ in range(m)]\n"
+                "    for i in range(1, m):\n"
+                "        for j in range(1, n):\n"
+                "            dp[i][j] = dp[i - 1][j] + dp[i][j - 1]\n"
+                "    return dp[m - 1][n - 1]"
+            ),
+            "cpp": (
+                "#include <vector>\n"
+                "using namespace std;\n"
+                "int uniquePaths(int m, int n) {\n"
+                "    vector<vector<int>> dp(m, vector<int>(n, 1));\n"
+                "    for (int i = 1; i < m; i++)\n"
+                "        for (int j = 1; j < n; j++)\n"
+                "            dp[i][j] = dp[i - 1][j] + dp[i][j - 1];\n"
+                "    return dp[m - 1][n - 1];\n"
+                "}"
+            ),
+            "java": (
+                "class Solution {\n"
+                "    public static int uniquePaths(int m, int n) {\n"
+                "        int[][] dp = new int[m][n];\n"
+                "        for (int i = 0; i < m; i++) dp[i][0] = 1;\n"
+                "        for (int j = 0; j < n; j++) dp[0][j] = 1;\n"
+                "        for (int i = 1; i < m; i++)\n"
+                "            for (int j = 1; j < n; j++)\n"
+                "                dp[i][j] = dp[i - 1][j] + dp[i][j - 1];\n"
+                "        return dp[m - 1][n - 1];\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
 }
 
 
@@ -341,6 +473,12 @@ def _match_template(query: str) -> Optional[tuple[str, Dict[str, Any]]]:
     q = query.lower()
     if any(k in q for k in ("two sum", "twosum", "pair sum", "complement")):
         return "two_sum", _DSA_TEMPLATES["two_sum"]
+    if any(k in q for k in ("stack", "lifo", "push", "pop")):
+        return "stack", _DSA_TEMPLATES["stack"]
+    if any(k in q for k in ("queue", "fifo", "enqueue", "dequeue", "bfs")):
+        return "queue", _DSA_TEMPLATES["queue"]
+    if any(k in q for k in ("unique path", "2d dp", "matrix", "grid dp")):
+        return "matrix_dp", _DSA_TEMPLATES["matrix_dp"]
     if any(k in q for k in ("binary search", "bsearch", "sorted search", "left = mid")):
         return "binary_search", _DSA_TEMPLATES["binary_search"]
     if any(k in q for k in ("insert", "shift right", "array insertion")):

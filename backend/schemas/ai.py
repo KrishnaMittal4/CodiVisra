@@ -90,6 +90,9 @@ class ExecutionStep(BaseModel):
     prediction: Optional[Dict[str, Any]] = None
     stdout_upto: int = 0
     hashMapState: Optional[Dict[str, Any]] = None
+    stackState: Optional[Dict[str, Any]] = None
+    queueState: Optional[Dict[str, Any]] = None
+    matrixState: Optional[Dict[str, Any]] = None
     visualizer: Optional[str] = None
 
 

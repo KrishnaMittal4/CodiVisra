@@ -480,11 +480,123 @@ class LocalDeterministicProvider(BaseAIProvider):
         cleaned_for_cmp = cleaned_for_cmp.replace('->', '').replace('<<', '').replace('>>', '')
 
         is_two_sum = any(kw in code_lower for kw in ["twosum", "two_sum", "unordered_map", "hashmap", "map<", "dict(", "target -", "target-", "complement", "hash_map", "prev_map"]) or ("target" in code_lower and any(m in code_lower for m in ["map", "dict", "find(", "in "]))
+        is_stack = any(kw in code_lower for kw in ["stack<", "stack =", "monotonic", ".push(", ".pop(", "stack()"]) and "queue" not in code_lower
+        is_queue = any(kw in code_lower for kw in ["queue<", "deque", "enqueue", "dequeue", "popleft", "bfs"])
+        is_matrix_dp = any(kw in code_lower for kw in ["dp[i][j]", "grid[", "unique_paths", "uniquepaths", "matrix"])
         is_dedup_set = any(kw in code_lower for kw in ["set<", "unordered_set", "set(", "duplicate", "unique", "s.insert", "seen.add"])
         is_sort = any(kw in cleaned_for_cmp for kw in ["swap", "bubble", "selection_sort", "insertion_sort", "quicksort", "mergesort", "sorted("]) or bool(re.search(r'\w+\[\w+\]\s*[><]', cleaned_for_cmp))
         is_reverse = "reverse" in code_lower
 
-        if is_two_sum:
+        if is_stack:
+            alg_name = req.algorithm_name if req.algorithm_name and req.algorithm_name != "AI Custom Code" else "Stack Operations (LIFO)"
+            curr_arr = list(arr[:6])
+            stk: List[int] = []
+            push_line = find_line(["push", "append"], 3)
+            pop_line = find_line(["pop"], push_line + 1)
+            step_idx = 1
+            steps.append({
+                "step": step_idx, "line": 1, "type": "init", "array": list(curr_arr), "active": [],
+                "vars": {"size": 0}, "visualizer": "stack",
+                "stackState": {"items": [], "action": "init", "activeValue": None, "label": "STACK (LIFO)"},
+                "message": "Initialize empty Stack.",
+                "narration": {"english": "Initialize an empty LIFO stack.", "hinglish": "Empty LIFO stack initialize kar rahe hain."}
+            })
+            for v in curr_arr[:4]:
+                stk.append(v)
+                step_idx += 1
+                steps.append({
+                    "step": step_idx, "line": push_line, "type": "insert", "array": list(curr_arr), "active": [],
+                    "vars": {"push": v, "top": v, "size": len(stk)}, "visualizer": "stack",
+                    "stackState": {"items": list(stk), "action": "push", "activeValue": v, "label": "STACK (LIFO)"},
+                    "message": f"Push {v} onto top of stack.",
+                    "narration": {"english": f"Pushed {v} onto the top of the stack.", "hinglish": f"{v} ko stack ke top par push kiya."}
+                })
+            for _ in range(min(2, len(stk))):
+                popped = stk.pop()
+                step_idx += 1
+                steps.append({
+                    "step": step_idx, "line": pop_line, "type": "delete", "array": list(curr_arr), "active": [],
+                    "vars": {"popped": popped, "top": stk[-1] if stk else "None", "size": len(stk)}, "visualizer": "stack",
+                    "stackState": {"items": list(stk), "action": "pop", "activeValue": popped, "label": "STACK (LIFO)"},
+                    "message": f"Pop {popped} from top of stack (Last-In, First-Out).",
+                    "narration": {"english": f"Popped {popped} from the top of the stack.", "hinglish": f"Top se {popped} ko pop kiya."}
+                })
+            complexity = {"time": "O(n)", "space": "O(n)"}
+            summary = "LIFO Stack push and pop operations."
+
+        elif is_queue:
+            alg_name = req.algorithm_name if req.algorithm_name and req.algorithm_name != "AI Custom Code" else "Queue Operations (FIFO)"
+            curr_arr = list(arr[:6])
+            q_items: List[int] = []
+            enq_line = find_line(["push", "append", "offer", "add"], 3)
+            deq_line = find_line(["pop", "poll", "popleft"], enq_line + 1)
+            step_idx = 1
+            steps.append({
+                "step": step_idx, "line": 1, "type": "init", "array": list(curr_arr), "active": [],
+                "vars": {"size": 0}, "visualizer": "queue",
+                "queueState": {"items": [], "action": "init", "activeValue": None, "label": "QUEUE (FIFO)"},
+                "message": "Initialize empty Queue.",
+                "narration": {"english": "Initialize an empty FIFO queue.", "hinglish": "Empty FIFO queue initialize kar rahe hain."}
+            })
+            for v in curr_arr[:4]:
+                q_items.append(v)
+                step_idx += 1
+                steps.append({
+                    "step": step_idx, "line": enq_line, "type": "insert", "array": list(curr_arr), "active": [],
+                    "vars": {"enqueue": v, "front": q_items[0], "rear": q_items[-1]}, "visualizer": "queue",
+                    "queueState": {"items": list(q_items), "action": "enqueue", "activeValue": v, "label": "QUEUE (FIFO)"},
+                    "message": f"Enqueue {v} at the rear of the queue.",
+                    "narration": {"english": f"Enqueued {v} at the rear.", "hinglish": f"{v} ko queue ke rear par enqueue kiya."}
+                })
+            for _ in range(min(2, len(q_items))):
+                deq = q_items.pop(0)
+                step_idx += 1
+                steps.append({
+                    "step": step_idx, "line": deq_line, "type": "delete", "array": list(curr_arr), "active": [],
+                    "vars": {"dequeued": deq, "front": q_items[0] if q_items else "None", "size": len(q_items)}, "visualizer": "queue",
+                    "queueState": {"items": list(q_items), "action": "dequeue", "activeValue": deq, "label": "QUEUE (FIFO)"},
+                    "message": f"Dequeue {deq} from the front of the queue (First-In, First-Out).",
+                    "narration": {"english": f"Dequeued {deq} from the front.", "hinglish": f"Front se {deq} ko dequeue kiya."}
+                })
+            complexity = {"time": "O(n)", "space": "O(n)"}
+            summary = "FIFO Queue enqueue and dequeue operations."
+
+        elif is_matrix_dp:
+            alg_name = req.algorithm_name if req.algorithm_name and req.algorithm_name != "AI Custom Code" else "2D Grid DP (Unique Paths)"
+            rows, cols = 3, 4
+            grid = [[1 if r == 0 or c == 0 else 0 for c in range(cols)] for r in range(rows)]
+            visited: List[List[int]] = [[0, c] for c in range(cols)] + [[r, 0] for r in range(1, rows)]
+            dp_line = find_line(["dp[", "grid["], 4)
+            step_idx = 1
+            steps.append({
+                "step": step_idx, "line": 2, "type": "init", "array": [], "active": [],
+                "vars": {"rows": rows, "cols": cols}, "visualizer": "matrix",
+                "matrixState": {"grid": [list(row) for row in grid], "activeCell": None, "dependencyCells": [], "visitedCells": list(visited), "label": "2D DP TABLE (UNIQUE PATHS)"},
+                "message": "Initialize base cases: first row and first column = 1.",
+                "narration": {"english": "Base cases initialized: 1 way along top row and left column.", "hinglish": "Base cases set kiye: pehli row aur column mein 1."}
+            })
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    grid[r][c] = grid[r - 1][c] + grid[r][c - 1]
+                    visited.append([r, c])
+                    step_idx += 1
+                    steps.append({
+                        "step": step_idx, "line": dp_line, "type": "memo", "array": [], "active": [],
+                        "vars": {"r": r, "c": c, "dp[r][c]": grid[r][c]}, "visualizer": "matrix",
+                        "matrixState": {
+                            "grid": [list(row) for row in grid],
+                            "activeCell": [r, c],
+                            "dependencyCells": [[r - 1, c], [r, c - 1]],
+                            "visitedCells": list(visited),
+                            "label": "2D DP TABLE (UNIQUE PATHS)",
+                        },
+                        "message": f"dp[{r}][{c}] = dp[{r-1}][{c}] ({grid[r-1][c]}) + dp[{r}][{c-1}] ({grid[r][c-1]}) = {grid[r][c]}.",
+                        "narration": {"english": f"Cell ({r}, {c}) sums top {grid[r-1][c]} and left {grid[r][c-1]} to get {grid[r][c]}.", "hinglish": f"Cell ({r}, {c}) mein upar aur baayein ka sum {grid[r][c]} aaya."}
+                    })
+            complexity = {"time": "O(m * n)", "space": "O(m * n)"}
+            summary = "2D Dynamic Programming tabulation combining top and left subproblems."
+
+        elif is_two_sum:
             alg_name = req.algorithm_name if req.algorithm_name and req.algorithm_name != "AI Custom Code" else "Two Sum Hash Map Lookup"
             curr_arr = list(arr)
             t = req.target if req.target is not None else (curr_arr[0] + curr_arr[-1] if len(curr_arr) >= 2 else 9)
@@ -1114,6 +1226,9 @@ class AIService:
                     prediction=s.get("prediction") if isinstance(s.get("prediction"), dict) else None,
                     stdout_upto=int(s.get("stdout_upto") or 0),
                     hashMapState=s.get("hashMapState") if isinstance(s.get("hashMapState"), dict) else None,
+                    stackState=s.get("stackState") if isinstance(s.get("stackState"), dict) else None,
+                    queueState=s.get("queueState") if isinstance(s.get("queueState"), dict) else None,
+                    matrixState=s.get("matrixState") if isinstance(s.get("matrixState"), dict) else None,
                     visualizer=str(s.get("visualizer")) if s.get("visualizer") else None,
                 )
             )
@@ -1143,7 +1258,7 @@ class AIService:
             explanation_summary=str((data or {}).get("explanation_summary") or "Custom code execution trace generated by AlgoMentor AI."),
             provider_used=provider_used,
             status="success",
-            visualizer=str((data or {}).get("visualizer") or ("array_hashmap" if any(s.get("visualizer") == "array_hashmap" for s in raw_steps) else "array")),
+            visualizer=str((data or {}).get("visualizer") or next((s.get("visualizer") for s in raw_steps if s.get("visualizer")), "array")),
             trace_mode=trace_mode,
             trace_badge=trace_badge,
             trace_badge_description=trace_badge_desc,

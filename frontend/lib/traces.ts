@@ -53,6 +53,25 @@ export interface Step {
     complement?: number | string | null;
     target?: number | null;
   };
+  stackState?: {
+    items: (number | string)[];
+    action?: 'push' | 'pop' | 'peek' | 'init' | 'done';
+    activeValue?: number | string | null;
+    label?: string;
+  };
+  queueState?: {
+    items: (number | string)[];
+    action?: 'enqueue' | 'dequeue' | 'peek' | 'init' | 'done';
+    activeValue?: number | string | null;
+    label?: string;
+  };
+  matrixState?: {
+    grid: (number | string)[][];
+    activeCell?: [number, number] | null;
+    dependencyCells?: [number, number][];
+    visitedCells?: [number, number][];
+    label?: string;
+  };
   narration?: {
     english: string;
     hinglish: string;

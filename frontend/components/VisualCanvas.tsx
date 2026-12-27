@@ -653,6 +653,215 @@ export function VisualCanvas({
     );
   }
 
+  // 6b. STACK VISUALIZER (stackState)
+  if (step.stackState || step.visualizer === 'stack') {
+    const st = step.stackState || { items: [], action: 'init', activeValue: null, label: 'STACK (LIFO)' };
+    const items = st.items || [];
+    return (
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
+        <ExecutionRibbon />
+        <div style={{ width: '100%', padding: '18px 16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+          <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0a0e17', border: '1px solid #1e2637', borderRadius: 10, padding: '8px 14px' }}>
+            <span className="eyebrow" style={{ color: '#7c86f8' }}>{st.label || 'STACK (LAST-IN, FIRST-OUT)'}</span>
+            <span style={{
+              fontSize: 11,
+              fontWeight: 700,
+              padding: '3px 10px',
+              borderRadius: 6,
+              background: st.action === 'push' ? 'rgba(100,217,139,0.15)' : st.action === 'pop' ? 'rgba(248,113,113,0.15)' : 'rgba(124,134,248,0.15)',
+              border: st.action === 'push' ? '1px solid #64d98b' : st.action === 'pop' ? '1px solid #f87171' : '1px solid #7c86f8',
+              color: st.action === 'push' ? '#6ee7b7' : st.action === 'pop' ? '#fca5a5' : '#c7d2fe',
+            }}>
+              {st.action === 'push' ? `⬇ PUSH(${st.activeValue ?? ''})` : st.action === 'pop' ? `⬆ POP(${st.activeValue ?? ''})` : st.action === 'done' ? '✓ STACK COMPLETE' : `SIZE: ${items.length}`}
+            </span>
+          </div>
+
+          <div style={{
+            width: 220,
+            minHeight: 190,
+            borderLeft: '2px solid #334155',
+            borderRight: '2px solid #334155',
+            borderBottom: '3px solid #7c86f8',
+            borderRadius: '0 0 12px 12px',
+            background: '#080b12',
+            padding: 12,
+            display: 'flex',
+            flexDirection: 'column-reverse',
+            gap: 8,
+            justifyContent: 'flex-start',
+          }}>
+            {items.length === 0 ? (
+              <div style={{ margin: 'auto', color: '#5a6378', fontSize: 12 }}>Empty Stack [ ]</div>
+            ) : (
+              <AnimatePresence initial={false}>
+                {items.map((val, idx) => {
+                  const isTop = idx === items.length - 1;
+                  return (
+                    <motion.div
+                      key={`${idx}-${String(val)}`}
+                      initial={{ y: -20, opacity: 0, scale: 0.9 }}
+                      animate={{ y: 0, opacity: 1, scale: 1 }}
+                      exit={{ y: -20, opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 240, damping: 20 }}
+                      style={{
+                        padding: '10px 14px',
+                        borderRadius: 8,
+                        border: isTop ? '2px solid #7c86f8' : '1px solid #1e2637',
+                        background: isTop ? 'rgba(124,134,248,0.22)' : '#111726',
+                        color: '#eef2ff',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        fontWeight: 700,
+                        fontFamily: 'JetBrains Mono, monospace',
+                      }}
+                    >
+                      <span>{String(val)}</span>
+                      {isTop && <span style={{ fontSize: 9, color: '#64d98b', background: '#080b12', padding: '2px 6px', borderRadius: 4 }}>← TOP</span>}
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 6c. QUEUE VISUALIZER (queueState)
+  if (step.queueState || step.visualizer === 'queue') {
+    const q = step.queueState || { items: [], action: 'init', activeValue: null, label: 'QUEUE (FIFO)' };
+    const items = q.items || [];
+    return (
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
+        <ExecutionRibbon />
+        <div style={{ width: '100%', padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0a0e17', border: '1px solid #1e2637', borderRadius: 10, padding: '8px 14px' }}>
+            <span className="eyebrow" style={{ color: '#64d98b' }}>{q.label || 'QUEUE (FIRST-IN, FIRST-OUT)'}</span>
+            <span style={{
+              fontSize: 11,
+              fontWeight: 700,
+              padding: '3px 10px',
+              borderRadius: 6,
+              background: q.action === 'enqueue' ? 'rgba(100,217,139,0.15)' : q.action === 'dequeue' ? 'rgba(251,191,36,0.15)' : 'rgba(124,134,248,0.15)',
+              border: q.action === 'enqueue' ? '1px solid #64d98b' : q.action === 'dequeue' ? '1px solid #fbbf24' : '1px solid #7c86f8',
+              color: q.action === 'enqueue' ? '#6ee7b7' : q.action === 'dequeue' ? '#fde68a' : '#c7d2fe',
+            }}>
+              {q.action === 'enqueue' ? `ENQUEUE(${q.activeValue ?? ''}) →` : q.action === 'dequeue' ? `← DEQUEUE(${q.activeValue ?? ''})` : `SIZE: ${items.length}`}
+            </span>
+          </div>
+
+          <div style={{
+            minHeight: 110,
+            borderTop: '2px solid #334155',
+            borderBottom: '2px solid #334155',
+            background: '#080b12',
+            borderRadius: 10,
+            padding: '18px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            overflowX: 'auto',
+          }}>
+            {items.length === 0 ? (
+              <div style={{ margin: 'auto', color: '#5a6378', fontSize: 12 }}>Empty Queue [ ]</div>
+            ) : (
+              <AnimatePresence initial={false}>
+                {items.map((val, idx) => {
+                  const isFront = idx === 0;
+                  const isRear = idx === items.length - 1;
+                  return (
+                    <motion.div
+                      key={`${idx}-${String(val)}`}
+                      initial={{ x: 24, opacity: 0 }}
+                      animate={{ x: 0, opacity: 1 }}
+                      exit={{ x: -24, opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+                      style={{
+                        minWidth: 64,
+                        height: 58,
+                        borderRadius: 8,
+                        border: isFront ? '2px solid #fbbf24' : isRear ? '2px solid #64d98b' : '1px solid #1e2637',
+                        background: isFront ? 'rgba(251,191,36,0.14)' : isRear ? 'rgba(100,217,139,0.14)' : '#111726',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontFamily: 'JetBrains Mono, monospace',
+                        position: 'relative',
+                      }}
+                    >
+                      <b style={{ fontSize: 15, color: '#eef2ff' }}>{String(val)}</b>
+                      <span style={{ fontSize: 8.5, color: isFront ? '#fde68a' : isRear ? '#6ee7b7' : '#64748b', fontWeight: 700 }}>
+                        {isFront && isRear ? 'FRONT/REAR' : isFront ? 'FRONT' : isRear ? 'REAR' : `[${idx}]`}
+                      </span>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 6d. 2D MATRIX / GRID DP VISUALIZER (matrixState)
+  if (step.matrixState || step.visualizer === 'matrix') {
+    const mat = step.matrixState || { grid: [], activeCell: null, dependencyCells: [], visitedCells: [], label: '2D DP GRID' };
+    const grid = mat.grid || [];
+    const isCell = (list: [number, number][] | undefined, r: number, c: number) =>
+      Boolean(list?.some(([rr, cc]) => rr === r && cc === c));
+    return (
+      <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>
+        <ExecutionRibbon />
+        <div style={{ width: '100%', padding: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#0a0e17', border: '1px solid #1e2637', borderRadius: 10, padding: '8px 14px' }}>
+            <span className="eyebrow" style={{ color: '#f0abfc' }}>{mat.label || '2D MATRIX / DYNAMIC PROGRAMMING GRID'}</span>
+            {mat.activeCell && (
+              <span style={{ fontSize: 11, color: '#c7d2fe', fontFamily: 'JetBrains Mono, monospace' }}>
+                Computing cell [{mat.activeCell[0]}][{mat.activeCell[1]}]
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: '#080b12', padding: 14, borderRadius: 12, border: '1px solid #1e2637', overflowX: 'auto' }}>
+            {grid.map((row, r) => (
+              <div key={r} style={{ display: 'flex', gap: 6 }}>
+                {row.map((val, c) => {
+                  const isActive = mat.activeCell?.[0] === r && mat.activeCell?.[1] === c;
+                  const isDep = isCell(mat.dependencyCells, r, c);
+                  const isVis = isCell(mat.visitedCells, r, c);
+                  return (
+                    <motion.div
+                      key={`${r}-${c}`}
+                      animate={{ scale: isActive ? 1.08 : 1 }}
+                      style={{
+                        width: 48,
+                        height: 44,
+                        borderRadius: 7,
+                        border: isActive ? '2px solid #f0abfc' : isDep ? '2px solid #60a5fa' : isVis ? '1px solid #275747' : '1px solid #1e2637',
+                        background: isActive ? 'rgba(240,171,252,0.22)' : isDep ? 'rgba(96,165,250,0.18)' : isVis ? 'rgba(100,217,139,0.12)' : '#111726',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontFamily: 'JetBrains Mono, monospace',
+                      }}
+                    >
+                      <b style={{ fontSize: 13, color: isActive ? '#fdf4ff' : isDep ? '#93c5fd' : '#eef2ff' }}>{String(val)}</b>
+                      <span style={{ fontSize: 8, color: '#64748b' }}>({r},{c})</span>
+                    </motion.div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // 7. STANDARD ARRAY / SORTING / SEARCHING / SLIDING WINDOW
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column' }}>

@@ -41,9 +41,10 @@ interface TracePayload {
 const STARTER_PROMPTS = [
   'Explain Two Sum using Hash Map',
   'Can you give me in C++?',
-  'How does Binary Search work on [3, 7, 12, 19, 24, 31]?',
-  'Show Array Insertion with right-to-left shifting',
-  'Trace Insertion Sort step by step',
+  'Show Stack push & pop animation',
+  'Show Queue enqueue & dequeue',
+  'Trace 2D DP Unique Paths grid',
+  'How does Binary Search work?',
 ];
 
 function renderFormattedText(text: string) {

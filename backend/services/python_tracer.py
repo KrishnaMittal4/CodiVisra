@@ -350,6 +350,45 @@ def _trace_in_process(
                 "target": sample_target,
             }
 
+        # Stack / Queue / 2D Matrix DP state extraction
+        if not has_hashmap:
+            if "stack" in curr_locals and isinstance(curr_locals["stack"], list):
+                stk_items = [x for x in curr_locals["stack"][:10]]
+                act = "push" if "append" in line_text else ("pop" if "pop" in line_text else "init")
+                step_dict["visualizer"] = "stack"
+                step_dict["stackState"] = {
+                    "items": stk_items,
+                    "action": act,
+                    "activeValue": stk_items[-1] if stk_items else None,
+                    "label": "STACK (LIFO)",
+                }
+            elif "q" in curr_locals and isinstance(curr_locals["q"], list):
+                q_items = [x for x in curr_locals["q"][:10]]
+                act = "enqueue" if "append" in line_text else ("dequeue" if "pop" in line_text else "init")
+                step_dict["visualizer"] = "queue"
+                step_dict["queueState"] = {
+                    "items": q_items,
+                    "action": act,
+                    "activeValue": q_items[-1] if act == "enqueue" and q_items else (q_items[0] if q_items else None),
+                    "label": "QUEUE (FIFO)",
+                }
+            elif any(k in curr_locals and isinstance(curr_locals[k], list) and curr_locals[k] and isinstance(curr_locals[k][0], list) for k in ("dp", "grid", "matrix")):
+                for mk in ("dp", "grid", "matrix"):
+                    if mk in curr_locals and isinstance(curr_locals[mk], list):
+                        grid_val = [row[:8] for row in curr_locals[mk][:6] if isinstance(row, list)]
+                        ri, cj = curr_locals.get("i"), curr_locals.get("j")
+                        act_cell = [ri, cj] if isinstance(ri, int) and isinstance(cj, int) else None
+                        deps = [[ri - 1, cj], [ri, cj - 1]] if act_cell and ri > 0 and cj > 0 else []
+                        step_dict["visualizer"] = "matrix"
+                        step_dict["matrixState"] = {
+                            "grid": grid_val,
+                            "activeCell": act_cell,
+                            "dependencyCells": deps,
+                            "visitedCells": [],
+                            "label": "2D DP TABLE",
+                        }
+                        break
+
         steps.append(step_dict)
         prev_arr = list(curr_arr)
         return tracer
@@ -451,7 +490,7 @@ def _trace_in_process(
         "trace_notice": notice,
         "stdout": stdout_buf,
         "runtime_ms": round((time.monotonic() - t_start) * 1000.0, 2),
-        "visualizer": "array_hashmap" if any(s.get("visualizer") == "array_hashmap" for s in steps) else "array",
+        "visualizer": next((s.get("visualizer") for s in steps if s.get("visualizer")), "array"),
         "trace_mode": trace_mode,
         "trace_badge": trace_badge,
         "trace_badge_description": trace_badge_desc,

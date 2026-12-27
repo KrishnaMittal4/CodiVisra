@@ -22,6 +22,7 @@ from services.embedding_service import embedding_service
 from services.error_classifier import classify_error
 from services.feedback_service import generate_personalized_feedback, generate_progressive_hint
 from services.mentor_animate import ask_and_animate
+from services.mentor_graph import mentor_graph
 from services.nlp_service import classify_intent, explain_complexity_nl, search_code_nl
 from services.rag_service import rag_service
 from services.counterexample_service import find_counterexample
@@ -123,15 +124,25 @@ async def mentor_rag_explain(req: MentorExplainRequest):
 
 @router.post("/api/mentor/ask-and-animate")
 async def mentor_ask_and_animate(req: MentorAskAnimateRequest):
-    return await ask_and_animate(
-        query=req.query,
-        language=req.language,
-        mode=req.mode,
-        session_id=req.session_id,
-        code=req.code,
-        input_data=req.input_data,
-        target=req.target,
-    )
+    out = await mentor_graph.ainvoke({
+        "query": req.query,
+        "language": req.language,
+        "mode": req.mode,
+        "session_id": req.session_id,
+        "code": req.code,
+        "input_data": req.input_data,
+        "target": req.target,
+    })
+    return {
+        "answer": out.get("answer", ""),
+        "code": out.get("code"),
+        "language": out.get("language", req.language),
+        "algorithm_name": out.get("algorithm_name", "AI Mentor Walkthrough"),
+        "input_data": out.get("input_data", "2, 7, 11, 15"),
+        "target": out.get("target"),
+        "provider_used": out.get("provider_used", "langgraph-mentor"),
+        "trace": out.get("trace"),
+    }
 
 
 @router.get("/api/learning/profile")
