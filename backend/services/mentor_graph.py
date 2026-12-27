@@ -125,9 +125,8 @@ async def _generate_solution_or_hint_node(state: Dict[str, Any]) -> Dict[str, An
                 )
                 answer = rag_res.get("answer") or "Here is a step-by-step trace of the requested pattern."
                 provider_used = rag_res.get("provider_used", "rag-deterministic")
-                sol_code = sol_code or _extract_code_block(answer) or _DSA_TEMPLATES["binary_search"]["code"][lang]
-                inp = inp or "3, 7, 12, 19, 24, 31"
-                tgt = tgt if tgt is not None else 19
+                sol_code = sol_code or _extract_code_block(answer)
+                inp = inp or "2, 7, 11, 15"
 
     _SESSION_STATE[session_id] = {
         "template_key": matched_key or prev_state.get("template_key"),

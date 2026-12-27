@@ -124,7 +124,7 @@ class RAGService:
         gemini_key = (settings.GEMINI_API_KEY or "").strip()
         if gemini_key:
             try:
-                model = settings.GEMINI_MODEL or "gemini-1.5-flash"
+                model = settings.GEMINI_MODEL or "gemini-2.5-flash"
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
                 async with httpx.AsyncClient(timeout=HTTPX_TIMEOUT) as client:
                     res = await client.post(
@@ -146,7 +146,7 @@ class RAGService:
                     res = await client.post(
                         "https://api.groq.com/openai/v1/chat/completions",
                         json={
-                            "model": settings.GROQ_MODEL or "llama-3.1-8b-instant",
+                            "model": settings.GROQ_MODEL or "openai/gpt-oss-20b",
                             "messages": [{"role": "user", "content": prompt}],
                             "temperature": 0.35,
                             "max_tokens": 400,

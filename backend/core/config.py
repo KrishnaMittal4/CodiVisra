@@ -17,8 +17,8 @@ class Settings:
         self.GEMINI_API_KEY: Optional[str] = os.getenv("GEMINI_API_KEY")
         self.GROQ_API_KEY: Optional[str] = os.getenv("GROQ_API_KEY")
 
-        self.GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
-        self.GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+        self.GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        self.GROQ_MODEL: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
         self.SUPABASE_URL: Optional[str] = os.getenv("SUPABASE_URL")
         self.SUPABASE_ANON_KEY: Optional[str] = os.getenv("SUPABASE_ANON_KEY")

@@ -47,7 +47,7 @@ class BaseAIProvider(ABC):
 class GeminiProvider(BaseAIProvider):
     def __init__(self, api_key: Optional[str]):
         self.api_key = api_key.strip() if api_key and api_key.strip() else None
-        model = settings.GEMINI_MODEL or "gemini-1.5-flash"
+        model = settings.GEMINI_MODEL or "gemini-2.5-flash"
         self.base_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     async def generate_explanation(self, req: AIExplanationRequest) -> Optional[str]:
@@ -202,7 +202,7 @@ class GroqProvider(BaseAIProvider):
     def __init__(self, api_key: Optional[str]):
         self.api_key = api_key.strip() if api_key and api_key.strip() else None
         self.base_url = "https://api.groq.com/openai/v1/chat/completions"
-        self.model = settings.GROQ_MODEL or "llama-3.1-8b-instant"
+        self.model = settings.GROQ_MODEL or "openai/gpt-oss-20b"
 
     async def generate_explanation(self, req: AIExplanationRequest) -> Optional[str]:
         if not self.api_key:

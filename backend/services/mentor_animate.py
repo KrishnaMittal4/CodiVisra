@@ -444,6 +444,58 @@ _DSA_TEMPLATES: Dict[str, Dict[str, Any]] = {
             ),
         },
     },
+    "intersection": {
+        "algorithm_name": "Intersection of Two Arrays",
+        "input_data": "1, 2, 2, 1",
+        "target": None,
+        "answer": (
+            "**Intersection of Two Arrays (Hash Set Lookup)**\n\n"
+            "Store all elements of the first array in a Hash Set `seen`, then iterate through the second array. "
+            "Whenever an element exists in `seen`, add it to the result (and remove from `seen` to avoid duplicates).\n\n"
+            "- **Time Complexity:** `O(n + m)`\n"
+            "- **Space Complexity:** `O(min(n, m))`"
+        ),
+        "code": {
+            "python": (
+                "def intersection(nums1):\n"
+                "    nums2 = [2, 2, 3]\n"
+                "    seen = set(nums1)\n"
+                "    res = []\n"
+                "    for x in nums2:\n"
+                "        if x in seen:\n"
+                "            res.append(x)\n"
+                "            seen.remove(x)\n"
+                "    return res"
+            ),
+            "cpp": (
+                "#include <vector>\n"
+                "#include <unordered_set>\n"
+                "using namespace std;\n"
+                "vector<int> intersection(vector<int>& nums1, vector<int>& nums2) {\n"
+                "    unordered_set<int> s(nums1.begin(), nums1.end());\n"
+                "    vector<int> res;\n"
+                "    for (int x : nums2) {\n"
+                "        if (s.erase(x)) res.push_back(x);\n"
+                "    }\n"
+                "    return res;\n"
+                "}"
+            ),
+            "java": (
+                "import java.util.*;\n"
+                "class Solution {\n"
+                "    public static List<Integer> intersection(int[] nums1, int[] nums2) {\n"
+                "        Set<Integer> s = new HashSet<>();\n"
+                "        for (int x : nums1) s.add(x);\n"
+                "        List<Integer> res = new ArrayList<>();\n"
+                "        for (int x : nums2) {\n"
+                "            if (s.remove(x)) res.add(x);\n"
+                "        }\n"
+                "        return res;\n"
+                "    }\n"
+                "}"
+            ),
+        },
+    },
 }
 
 
@@ -473,6 +525,8 @@ def _match_template(query: str) -> Optional[tuple[str, Dict[str, Any]]]:
     q = query.lower()
     if any(k in q for k in ("two sum", "twosum", "pair sum", "complement")):
         return "two_sum", _DSA_TEMPLATES["two_sum"]
+    if any(k in q for k in ("intersection", "common element")):
+        return "intersection", _DSA_TEMPLATES["intersection"]
     if any(k in q for k in ("stack", "lifo", "push", "pop")):
         return "stack", _DSA_TEMPLATES["stack"]
     if any(k in q for k in ("queue", "fifo", "enqueue", "dequeue", "bfs")):
@@ -507,49 +561,56 @@ async def _ask_llm_solution(query: str, language: str) -> Optional[Dict[str, Any
     )
     gemini_key = (settings.GEMINI_API_KEY or "").strip()
     if gemini_key:
-        model = settings.GEMINI_MODEL or "gemini-1.5-flash"
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
-        try:
-            async with httpx.AsyncClient(timeout=18.0) as client:
-                res = await client.post(
-                    url,
-                    json={
-                        "contents": [{"parts": [{"text": prompt}]}],
-                        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
-                    },
-                )
-                if res.status_code == 200:
-                    text = res.json()["candidates"][0]["content"]["parts"][0]["text"]
-                    data = json.loads(text)
-                    data["provider_used"] = "gemini"
-                    return data
-        except Exception:
-            pass
+        candidate_models = []
+        for m in (settings.GEMINI_MODEL, "gemini-2.5-flash", "gemini-flash-latest"):
+            if m and m not in candidate_models:
+                candidate_models.append(m)
+        for model in candidate_models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+            try:
+                async with httpx.AsyncClient(timeout=18.0) as client:
+                    res = await client.post(
+                        url,
+                        json={
+                            "contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+                        },
+                    )
+                    if res.status_code == 200:
+                        text = res.json()["candidates"][0]["content"]["parts"][0]["text"]
+                        data = json.loads(text)
+                        data["provider_used"] = f"gemini ({model})"
+                        return data
+                    if res.status_code != 404:
+                        break
+            except Exception:
+                pass
 
     groq_key = (settings.GROQ_API_KEY or "").strip()
     if groq_key:
-        try:
-            async with httpx.AsyncClient(timeout=18.0) as client:
-                res = await client.post(
-                    "https://api.groq.com/openai/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
-                    json={
-                        "model": settings.GROQ_MODEL or "llama-3.1-8b-instant",
-                        "messages": [
-                            {"role": "system", "content": "Output valid JSON only."},
-                            {"role": "user", "content": prompt},
-                        ],
-                        "temperature": 0.2,
-                        "response_format": {"type": "json_object"},
-                    },
-                )
-                if res.status_code == 200:
-                    text = res.json()["choices"][0]["message"]["content"]
-                    data = json.loads(text)
-                    data["provider_used"] = "groq"
-                    return data
-        except Exception:
-            pass
+        for gmodel in (settings.GROQ_MODEL or "openai/gpt-oss-20b", "openai/gpt-oss-20b"):
+            try:
+                async with httpx.AsyncClient(timeout=18.0) as client:
+                    res = await client.post(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"},
+                        json={
+                            "model": gmodel,
+                            "messages": [
+                                {"role": "system", "content": "Output valid JSON only."},
+                                {"role": "user", "content": prompt},
+                            ],
+                            "temperature": 0.2,
+                            "response_format": {"type": "json_object"},
+                        },
+                    )
+                    if res.status_code == 200:
+                        text = res.json()["choices"][0]["message"]["content"]
+                        data = json.loads(text)
+                        data["provider_used"] = f"groq ({gmodel})"
+                        return data
+            except Exception:
+                pass
     return None
 
 
